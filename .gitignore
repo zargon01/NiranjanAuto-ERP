@@ -1,0 +1,166 @@
+# ============================================================
+# Niranjan Auto ERP — .gitignore
+# Stack: Python / FastAPI backend, React + Tailwind frontend
+# ============================================================
+
+# ---------- Operating system ----------
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+*~
+
+# ---------- Editors / IDEs ----------
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json.example
+.idea/
+*.iml
+*.ipr
+*.iws
+*.swp
+*.swo
+*.sublime-workspace
+*.sublime-project
+
+# ---------- Environment & secrets ----------
+# Never commit real credentials. Keep a committed .env.example instead.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+.secrets/
+
+# ---------- Python / FastAPI ----------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+.python-version
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+.conda/
+
+# Testing / coverage
+.pytest_cache/
+.cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.tox/
+.nox/
+.hypothesis/
+nosetests.xml
+*.cover
+*.orig
+
+# Type checking / linting / formatting caches
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.ruff_cache/
+.pytype/
+.pylint.d/
+.bandit/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# ---------- Node / React / Tailwind ----------
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+.pnpm-store/
+
+# Frontend build output
+dist/
+dist-ssr/
+build/
+out/
+.next/
+.nuxt/
+*.local
+
+# Vite / bundler caches
+.vite/
+.cache/
+
+# Test / coverage output
+coverage/
+.nyc_output/
+*.lcov
+
+# Storybook
+storybook-static/
+
+# Playwright / Cypress artifacts
+playwright-report/
+test-results/
+cypress/videos/
+cypress/screenshots/
+
+# ---------- Database ----------
+# Local database files / dumps should never be committed
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.sql.gz
+*.bak
+
+# ---------- Logs & temp ----------
+logs/
+*.log
+log/
+tmp/
+temp/
+*.pid
+*.seed
+*.pid.lock
+
+# ---------- Build / runtime artifacts ----------
+.pytest_cache/
+.ruff_cache/
+*.tsbuildinfo
+.parcel-cache/
+
+# ---------- Project-specific ----------
+# Local AI/agent scratch output that is not part of the persisted record.
+# NOTE: .ai/ and .opencode/skills/ are intentionally committed as project
+# knowledge/configuration — do not ignore them.
+.ai/tmp/
+.ai/.tmp/
+.agent-tmp/
