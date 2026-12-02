@@ -16,8 +16,10 @@ integrity, coordinating workflows and exposing stable APIs.
 
 - Language: Python.
 - Framework: FastAPI.
-- Database: PostgreSQL.
-- Use the project's established ORM and migration system.
+- Database: PostgreSQL 17 (16+ minimum) — approved by the project owner on
+  2026-12-03 and recorded in ADR-0004 (ADR-0001 does not fix the database).
+- Data access: SQLAlchemy 2.x with Alembic migrations and psycopg 3, using
+  synchronous service-layer transactions (ADR-0004).
 - Follow existing dependency and package conventions.
 
 Do not introduce alternative frameworks, ORMs or major dependencies without

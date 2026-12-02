@@ -17,13 +17,19 @@ requirements without introducing unnecessary complexity.
 
 The current approved stack is:
 
-- Backend: Python with FastAPI.
-- Frontend: React.
-- Styling: Tailwind CSS.
-- Database: PostgreSQL.
+- Backend: Python with FastAPI (ADR-0001).
+- Frontend: React (ADR-0001).
+- Styling: Tailwind CSS (ADR-0001).
+- Database: PostgreSQL 17 (16+ minimum) — approved by the project owner on
+  2026-12-03 (A1) and recorded in ADR-0004, not by ADR-0001.
+- Data access: SQLAlchemy 2.x, Alembic and psycopg 3 with a synchronous
+  service pattern (ADR-0004).
+- API: REST/JSON under `/api/v1` with OpenAPI 3.1 and Pydantic v2 (ADR-0004).
+- File storage: private local filesystem behind a storage adapter (ADR-0004).
 
 Do not replace these technologies or introduce additional major frameworks
-without explicit project-owner approval.
+without explicit project-owner approval. ADR-0001 alone does not fix the
+database: cite ADR-0004 for PostgreSQL and the related tooling.
 
 Inspect the existing repository before deciding implementation structure.
 
@@ -165,7 +171,8 @@ application.
 
 ## 7. Database and Transaction Architecture
 
-PostgreSQL is the authoritative persistent data store.
+PostgreSQL 17 (16+ minimum) is the authoritative persistent data store,
+approved by the project owner on 2026-12-03 and recorded in ADR-0004.
 
 Follow these principles:
 

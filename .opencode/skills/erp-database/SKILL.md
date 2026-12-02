@@ -14,7 +14,9 @@ Database design must follow approved requirements, decisions and architecture.
 
 ## 1. Core Principles
 
-- PostgreSQL is the authoritative persistent database.
+- PostgreSQL 17 (16+ minimum) is the authoritative persistent database. It was
+  approved by the project owner on 2026-12-03 and is recorded in ADR-0004;
+  ADR-0001 does not fix the database technology.
 - Design schemas around business entities and ownership.
 - Preserve referential integrity.
 - Use appropriate constraints and indexes.
