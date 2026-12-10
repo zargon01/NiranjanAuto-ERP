@@ -78,6 +78,29 @@ def require_permission(key: str) -> Callable[[AuthContext], AuthContext]:
     return dependency
 
 
+def require_any_permission(*keys: str) -> Callable[[AuthContext], AuthContext]:
+    """Allow access when the user holds any one of the given permissions."""
+
+    def dependency(ctx: AuthContext = Depends(get_auth_context)) -> AuthContext:
+        credential = repo.get_user_credential(ctx.db, ctx.user.id)
+        if credential and credential.must_change_password:
+            raise AppError(
+                403,
+                "PASSWORD_CHANGE_REQUIRED",
+                "You must change your password before continuing.",
+            )
+        effective = AuthorizationService(ctx.db).effective_permissions(ctx.user.id)
+        if not any(key in effective for key in keys):
+            raise AppError(
+                403,
+                "PERMISSION_DENIED",
+                "You do not have permission to perform this action.",
+            )
+        return ctx
+
+    return dependency
+
+
 def role_summaries(db: Session, user_id: uuid.UUID) -> list[RoleSummary]:
     return [
         RoleSummary(

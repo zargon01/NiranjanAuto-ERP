@@ -17,6 +17,7 @@ interface AuthState {
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
   hasPermission: (key: string) => boolean;
+  hasAnyPermission: (keys: string[]) => boolean;
 }
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
@@ -70,9 +71,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [me],
   );
 
+  const hasAnyPermission = useCallback(
+    (keys: string[]) => keys.some((key) => Boolean(me?.permissions.includes(key))),
+    [me],
+  );
+
   const value = useMemo<AuthState>(
-    () => ({ me, loading, login, logout, refresh, hasPermission }),
-    [me, loading, login, logout, refresh, hasPermission],
+    () => ({ me, loading, login, logout, refresh, hasPermission, hasAnyPermission }),
+    [me, loading, login, logout, refresh, hasPermission, hasAnyPermission],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

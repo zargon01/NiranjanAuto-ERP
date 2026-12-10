@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import and_, exists, func, or_, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.clock import utcnow
 from app.modules.identity.infrastructure.models import (
@@ -12,6 +12,9 @@ from app.modules.identity.infrastructure.models import (
     Role,
     RoleVersion,
     RoleVersionPermission,
+    SystemAdminGrantRequest,
+    SystemAdminGrantRequestPermission,
+    SystemAdminGrantRequestRole,
     User,
     UserCredential,
     UserRole,
@@ -23,6 +26,16 @@ from app.modules.identity.infrastructure.models import (
 
 def get_user(db: Session, user_id: uuid.UUID) -> User | None:
     return db.get(User, user_id)
+
+
+def lock_user(db: Session, user_id: uuid.UUID) -> User | None:
+    """Acquire a row lock on a user for the duration of the transaction.
+
+    Callers must take the ``identity_guard`` lock first so that account
+    lifecycle operations and grant decisions share one lock order:
+    ``identity_guard -> user row``.
+    """
+    return db.scalar(select(User).where(User.id == user_id).with_for_update())
 
 
 def get_user_by_username(db: Session, normalized: str) -> User | None:
@@ -247,3 +260,126 @@ def count_users_with_role(db: Session, role_id: uuid.UUID) -> int:
 
 def is_session_expired(session: SessionModel, now: datetime) -> bool:
     return session.expires_at <= now
+
+
+# ---------- System administrator grants ----------
+
+
+def lock_role_by_code(db: Session, code: str) -> Role | None:
+    return db.scalar(
+        select(Role).where(Role.code == code.upper()).with_for_update()
+    )
+
+
+def get_role_version(db: Session, version_id: uuid.UUID) -> RoleVersion | None:
+    return db.get(RoleVersion, version_id)
+
+
+def role_version_permission_ids(
+    db: Session, role_version_id: uuid.UUID
+) -> list[uuid.UUID]:
+    return list(
+        db.scalars(
+            select(RoleVersionPermission.permission_id)
+            .where(RoleVersionPermission.role_version_id == role_version_id)
+            .order_by(RoleVersionPermission.permission_id)
+        )
+    )
+
+
+def pending_grant_for_target(db: Session, target_user_id: uuid.UUID) -> bool:
+    return bool(
+        db.scalar(
+            select(func.count())
+            .select_from(SystemAdminGrantRequest)
+            .where(
+                SystemAdminGrantRequest.target_user_id == target_user_id,
+                SystemAdminGrantRequest.status == "PENDING",
+            )
+        )
+    )
+
+
+def list_grant_requests(
+    db: Session,
+    *,
+    status: str | None,
+    target_user_id: uuid.UUID | None,
+    page: int,
+    page_size: int,
+) -> tuple[list[SystemAdminGrantRequest], int]:
+    stmt = select(SystemAdminGrantRequest).options(
+        joinedload(SystemAdminGrantRequest.target_user),
+        joinedload(SystemAdminGrantRequest.requester),
+        joinedload(SystemAdminGrantRequest.decider),
+        selectinload(SystemAdminGrantRequest.role_links),
+    )
+    count_stmt = select(func.count(SystemAdminGrantRequest.id))
+    filters = []
+    if status:
+        filters.append(SystemAdminGrantRequest.status == status)
+    if target_user_id:
+        filters.append(SystemAdminGrantRequest.target_user_id == target_user_id)
+    if filters:
+        stmt = stmt.where(*filters)
+        count_stmt = count_stmt.where(*filters)
+    total = int(db.scalar(count_stmt) or 0)
+    items = list(
+        db.scalars(
+            stmt.order_by(SystemAdminGrantRequest.requested_at.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+    )
+    return items, total
+
+
+def get_grant_request(
+    db: Session, request_id: uuid.UUID
+) -> SystemAdminGrantRequest | None:
+    return db.scalar(
+        select(SystemAdminGrantRequest)
+        .options(
+            joinedload(SystemAdminGrantRequest.target_user),
+            joinedload(SystemAdminGrantRequest.requester),
+            joinedload(SystemAdminGrantRequest.decider),
+            selectinload(SystemAdminGrantRequest.role_links),
+        )
+        .where(SystemAdminGrantRequest.id == request_id)
+    )
+
+
+def lock_grant_request(
+    db: Session, request_id: uuid.UUID
+) -> SystemAdminGrantRequest | None:
+    return db.scalar(
+        select(SystemAdminGrantRequest)
+        .where(SystemAdminGrantRequest.id == request_id)
+        .with_for_update()
+    )
+
+
+def get_grant_request_role(
+    db: Session, request_id: uuid.UUID, *, for_update: bool = False
+) -> SystemAdminGrantRequestRole | None:
+    stmt = select(SystemAdminGrantRequestRole).where(
+        SystemAdminGrantRequestRole.request_id == request_id
+    )
+    if for_update:
+        stmt = stmt.with_for_update()
+    return db.scalar(stmt)
+
+
+def grant_request_permission_keys(
+    db: Session, request_id: uuid.UUID
+) -> list[tuple[uuid.UUID, str]]:
+    rows = db.execute(
+        select(Permission.id, Permission.key)
+        .join(
+            SystemAdminGrantRequestPermission,
+            SystemAdminGrantRequestPermission.permission_id == Permission.id,
+        )
+        .where(SystemAdminGrantRequestPermission.request_id == request_id)
+        .order_by(Permission.key)
+    ).all()
+    return [(row[0], row[1]) for row in rows]

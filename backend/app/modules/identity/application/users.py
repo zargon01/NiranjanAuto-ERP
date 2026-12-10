@@ -1,19 +1,17 @@
 import uuid
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.clock import utcnow
 from app.core.errors import AppError
 from app.modules.identity.application.audit import AuditEventPort, audit_port
+from app.modules.identity.application.role_assignment import RoleAssignmentService
 from app.modules.identity.application.sessions import SessionService
 from app.modules.identity.domain.password import hash_password, password_policy_errors
 from app.modules.identity.domain.rules import normalize_username
 from app.modules.identity.infrastructure import repositories as repo
 from app.modules.identity.infrastructure.models import (
-    Permission,
     Role,
-    RoleVersionPermission,
     User,
     UserCredential,
     UserRole,
@@ -32,23 +30,11 @@ class UserService:
         allow_admin: bool = False,
         current_admin_role_ids: set[uuid.UUID] | None = None,
     ) -> list[Role]:
-        unique_ids = list(dict.fromkeys(role_ids))
-        if not unique_ids:
-            return []
-        roles = list(self.db.scalars(select(Role).where(Role.id.in_(unique_ids))))
-        if len(roles) != len(unique_ids):
-            raise AppError(422, "ROLE_NOT_FOUND", "One or more roles do not exist.")
-        already_held = current_admin_role_ids or set()
-        for role in roles:
-            if role.status != "ACTIVE":
-                raise AppError(409, "ROLE_INACTIVE", f"Role {role.name} is not active.")
-            if role.code == "ADMIN" and not allow_admin and role.id not in already_held:
-                raise AppError(
-                    400,
-                    "ADMIN_GRANT_REQUIRED",
-                    "The built-in Admin role is granted only through the system-admin grant flow.",
-                )
-        return roles
+        return RoleAssignmentService(self.db).resolve_roles(
+            role_ids,
+            allow_admin=allow_admin,
+            current_admin_role_ids=current_admin_role_ids,
+        )
 
     def _validate_temporary_password(self, password: str) -> None:
         errors = password_policy_errors(password)
@@ -137,6 +123,13 @@ class UserService:
 
     def deactivate_user(self, *, actor_user_id: uuid.UUID, user: User) -> User:
         repo.lock_identity_guard(self.db)
+        # Re-read under the guard lock so an approval that committed while this
+        # transaction waited is visible, and so both paths share the lock order
+        # identity_guard -> user row.
+        locked = repo.lock_user(self.db, user.id)
+        if locked is None:
+            raise AppError(404, "USER_NOT_FOUND", "That user account does not exist.")
+        user = locked
         if user.status == "DEACTIVATED":
             raise AppError(409, "ALREADY_DEACTIVATED", "This account is already deactivated.")
         if repo.user_has_role_code(self.db, user.id, "ADMIN"):
@@ -238,64 +231,12 @@ class UserService:
         role_ids: list[uuid.UUID],
         reason: str | None,
     ) -> User:
-        existing_roles = repo.active_user_roles(self.db, user.id)
-        current_admin_role_ids = {
-            link.role_id for link in existing_roles if link.role.code == "ADMIN"
-        }
-        roles = self._resolve_roles(
-            role_ids, current_admin_role_ids=current_admin_role_ids
+        roles, changed = RoleAssignmentService(self.db).replace_set(
+            actor_user_id=actor_user_id,
+            user=user,
+            role_ids=role_ids,
+            reason=reason,
         )
-        current_admin = repo.user_has_role_code(self.db, user.id, "ADMIN")
-        new_admin = any(role.code == "ADMIN" for role in roles)
-        if current_admin and not new_admin:
-            repo.lock_identity_guard(self.db)
-            if repo.count_active_admins(self.db) <= 1:
-                raise AppError(
-                    409,
-                    "LAST_ADMIN",
-                    "The last active Admin cannot lose the Admin role.",
-                )
-
-        business_approval_roles = []
-        for role in roles:
-            version = repo.current_role_version(self.db, role)
-            if version is None:
-                continue
-            has_business_approval = self.db.scalar(
-                select(RoleVersionPermission.permission_id)
-                .join(Permission, Permission.id == RoleVersionPermission.permission_id)
-                .where(
-                    RoleVersionPermission.role_version_id == version.id,
-                    Permission.kind == "BUSINESS_APPROVAL",
-                )
-                .limit(1)
-            )
-            if has_business_approval:
-                business_approval_roles.append(role.code)
-        if business_approval_roles and not (reason and reason.strip()):
-            raise AppError(
-                422,
-                "REASON_REQUIRED",
-                "A reason is required when assigning a role with business-approval permissions.",
-                [{"field": "reason", "message": "Reason is required."}],
-            )
-
-        changed = {ur.role_id for ur in repo.active_user_roles(self.db, user.id)} != {
-            role.id for role in roles
-        }
-        now = utcnow()
-        for existing in repo.active_user_roles(self.db, user.id):
-            existing.revoked_at = now
-            existing.revoked_by = actor_user_id
-        for role in roles:
-            self.db.add(
-                UserRole(
-                    user_id=user.id,
-                    role_id=role.id,
-                    assigned_by=actor_user_id,
-                    reason=reason.strip() if reason else None,
-                )
-            )
         if changed:
             SessionService(self.db).revoke_all(user.id)
         self.audit.emit(

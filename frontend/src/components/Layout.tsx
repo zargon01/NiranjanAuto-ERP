@@ -6,6 +6,7 @@ interface NavItem {
   to: string;
   label: string;
   permission?: string;
+  permissions?: string[];
   end?: boolean;
 }
 
@@ -17,6 +18,14 @@ const NAV_ITEMS: NavItem[] = [
     to: "/admin/permissions",
     label: "Permissions",
     permission: "identity.permission.view",
+  },
+  {
+    to: "/admin/system-admin-grants",
+    label: "Admin grants",
+    permissions: [
+      "identity.system_admin_grant.request",
+      "identity.system_admin_grant.approve",
+    ],
   },
 ];
 
@@ -30,11 +39,12 @@ function linkClasses(isActive: boolean): string {
 }
 
 export default function Layout() {
-  const { me, logout, hasPermission } = useAuth();
+  const { me, logout, hasPermission, hasAnyPermission } = useAuth();
   const navigate = useNavigate();
-  const items = NAV_ITEMS.filter(
-    (item) => !item.permission || hasPermission(item.permission),
-  );
+  const items = NAV_ITEMS.filter((item) => {
+    if (item.permissions) return hasAnyPermission(item.permissions);
+    return !item.permission || hasPermission(item.permission);
+  });
 
   async function handleLogout() {
     await logout();

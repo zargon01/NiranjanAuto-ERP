@@ -1,6 +1,10 @@
 import { Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
-import { RequireAuth, RequirePermission } from "./components/guards";
+import {
+  RequireAnyPermission,
+  RequireAuth,
+  RequirePermission,
+} from "./components/guards";
 import Login from "./pages/Login";
 import ChangePassword from "./pages/ChangePassword";
 import Dashboard from "./pages/Dashboard";
@@ -11,6 +15,7 @@ import Roles from "./pages/Roles";
 import RoleNew from "./pages/RoleNew";
 import RoleDetail from "./pages/RoleDetail";
 import Permissions from "./pages/Permissions";
+import SystemAdminGrants from "./pages/SystemAdminGrants";
 import Forbidden from "./pages/Forbidden";
 import NotFound from "./pages/NotFound";
 
@@ -89,6 +94,19 @@ export default function App() {
             <RequirePermission permission="identity.permission.view">
               <Permissions />
             </RequirePermission>
+          }
+        />
+        <Route
+          path="admin/system-admin-grants"
+          element={
+            <RequireAnyPermission
+              permissions={[
+                "identity.system_admin_grant.request",
+                "identity.system_admin_grant.approve",
+              ]}
+            >
+              <SystemAdminGrants />
+            </RequireAnyPermission>
           }
         />
         <Route path="forbidden" element={<Forbidden />} />

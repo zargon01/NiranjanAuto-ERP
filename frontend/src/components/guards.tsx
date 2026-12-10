@@ -43,3 +43,17 @@ export function RequirePermission({
   }
   return <>{children}</>;
 }
+
+export function RequireAnyPermission({
+  permissions,
+  children,
+}: {
+  permissions: string[];
+  children: ReactNode;
+}) {
+  const { hasAnyPermission } = useAuth();
+  if (!hasAnyPermission(permissions)) {
+    return <Navigate to="/forbidden" replace />;
+  }
+  return <>{children}</>;
+}

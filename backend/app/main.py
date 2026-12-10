@@ -10,7 +10,14 @@ from app.core.config import settings
 from app.core.errors import AppError, app_error_response, error_payload
 from app.core.logging import configure_logging
 from app.core.middleware import CsrfMiddleware, RequestIdMiddleware
-from app.modules.identity.presentation.routers import auth, health, permissions, roles, users
+from app.modules.identity.presentation.routers import (
+    auth,
+    health,
+    permissions,
+    roles,
+    system_admin_grants,
+    users,
+)
 
 configure_logging()
 logger = logging.getLogger("niranjan.app")
@@ -96,3 +103,4 @@ app.include_router(auth.router, prefix=api_prefix)
 app.include_router(users.router, prefix=api_prefix)
 app.include_router(roles.router, prefix=api_prefix)
 app.include_router(permissions.router, prefix=api_prefix)
+app.include_router(system_admin_grants.router, prefix=api_prefix)

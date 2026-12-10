@@ -4,8 +4,8 @@
 |---|---|
 | Module ID | `MOD-FND-01` |
 | Layer | Foundation |
-| Status | **APPROVED (boundaries) — NOT_STARTED** |
-| Classification | Module boundaries owner-approved (ADR-0003); implementation not started |
+| Status | **IMPLEMENTED (Slice 1 and Slice 2A accepted)** |
+| Classification | Module boundaries owner-approved (ADR-0003); Slice 1 and Slice 2A accepted and checkpointed |
 | Basis | PRD §2, §24.9; ADR-0001; CLAR-001, CLAR-002, CLAR-006 |
 
 ## 1. Purpose and business responsibility
@@ -74,4 +74,17 @@ Phase 1 (foundation). Prerequisite for all other modules.
 
 ## 11. Current status
 
-`APPROVED (boundaries) — NOT_STARTED`. No code, schema or API exists.
+`IMPLEMENTED — Slice 1 and Slice 2A accepted`.
+
+Slice 1 (non-audited identity core and administration) was accepted by the project owner
+on 2026-12-05 and committed to `feature/m1-fnd-01-identity`.
+
+Slice 2A (ordinary two-Admin system-administrator grant workflow) was accepted by the
+project owner on 2026-12-10 and checkpointed to `feature/m1-fnd-01-identity`. It adds the
+request/approve/reject workflow for granting the built-in Admin role, separation of
+duties, the second-active-Admin rule, approval-time permission snapshot and database
+integrity constraints.
+
+Not implemented: G4 single-Admin exception, independent review, `.review` permission
+usage, field-visibility UI, full role-version history UI and FND-02 durable audit
+persistence.

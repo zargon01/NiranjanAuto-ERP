@@ -7,10 +7,11 @@ Project: Niranjan Auto Manufacturing Management & CRM System
 Current PRD: Project_PRD.1.1.md
 Historical PRD: Project_PRD.1.0.md
 
-Current development stage: **Engineering — M1/FND-01 Slice 1 accepted; checkpoint committed**
+Current development stage: **Engineering — M1/FND-01 Slice 2A accepted and checkpointed**
 
 Application implementation status: **Slice 1 accepted by the project owner on 2026-12-05 and
-committed to `feature/m1-fnd-01-identity`.**
+committed. Slice 2A (ordinary two-Admin system-administrator grant workflow) was accepted by
+the project owner on 2026-12-10 and checkpointed to `feature/m1-fnd-01-identity`.**
 
 ## Requirement Status
 
@@ -68,6 +69,7 @@ Do not promote a record's status because analysis has paused.
 - [ ] Milestone acceptance criteria
 - [ ] Sprint planning
 - [x] Slice 1 application implementation — **ACCEPTED BY OWNER (2026-12-05) — CHECKPOINT COMMITTED**
+- [x] Slice 2A system-administrator grant workflow — **ACCEPTED BY OWNER (2026-12-10) — CHECKPOINT COMMITTED**
 
 ## AI Workspace Status
 
@@ -85,10 +87,13 @@ Do not promote a record's status because analysis has paused.
 ## Current Git Information
 
 Branch: `feature/m1-fnd-01-identity`
-HEAD: Slice 1 checkpoint commit on `feature/m1-fnd-01-identity` (see `git log`).
+HEAD: `969983a825a429bfd910d9fff89f73242f7620d3` — Slice 1 checkpoint.
 
-Main branch: `fb453ef`, unchanged. The checkpoint was pushed only to the feature branch.
-Main was not modified and no merge was performed.
+Slice 2A was accepted by the project owner on 2026-12-10 and is checkpointed on the
+feature branch. The exact Slice 2A commit is recorded in `git log`.
+
+Main branch: `fb453ef`, unchanged. The Slice 1 checkpoint was pushed only to the feature
+branch. Main was not modified and no merge was performed.
 
 Committed in the Slice 1 checkpoint: the accepted `backend/`, `frontend/` and `infra/`
 implementation, the initial identity migration, tests, the Argon2id ADR, the Slice 1
@@ -99,20 +104,54 @@ pack, and the unrelated pre-existing EES v0.2 and master milestone plan edits.
 
 ## Active Milestone
 
-**M1 — Platform Foundation and Secure Access.** FND-01 Slice 1 is accepted and checkpointed.
-Slice 2 has not been authorised. Audited operations remain blocked by FND-02.
+**M1 — Platform Foundation and Secure Access.** FND-01 Slice 1 and Slice 2A are accepted
+and checkpointed. Audited operations remain blocked by FND-02.
 
 ## Active Sprint
 
-Slice 1 delivery sprint — **complete and owner-accepted**. No later sprint has started.
+Slice 2A delivery — **complete and owner-accepted**. No later sprint has started.
 
 ## Active Task
 
-None. Slice 2 must not begin until the project owner explicitly authorises it. Deferred
-Slice 2 scope: system-admin grant flow and G4 exception/review, field-visibility UI, full
-role-version history UI, FND-02 audit persistence, and final accessibility/locale polish.
+None. G4, FND-02 persistence and other modules must not begin until separately authorised.
 
 ## Last Verified Session
+
+2026-12-10 — M1/FND-01 Slice 2A (ordinary two-Admin system-administrator grant workflow)
+was implemented, tested and made available in the live preview. Delivered: a dedicated
+request/approve/reject workflow for granting the built-in Admin role to an existing user;
+mandatory reason and optional decision note; separation of duties and the second-active-
+Admin requirement; approval-time permission snapshot pinned to the Admin role version;
+database constraints preventing an Admin grant outside an authorised request; a shared
+role-assignment service preserving Slice 1 behaviour; a React admin screen, navigation,
+route guard and a user-detail "Request Admin access" action; and an additive migration.
+
+Verification executed on 2026-12-10:
+
+- Backend: `pytest` — **77 passed** (25 new grant tests); Ruff — clean; mypy — clean
+  across 41 source files.
+- Frontend: `vitest` — **14 passed** (5 new grant UI tests); ESLint — clean; Prettier
+  check — clean; production build — succeeded.
+- Migration: fresh upgrade, idempotent repeat, double seed, downgrade and re-upgrade
+  verified on a disposable database; the development database was upgraded to
+  `5f1c2d3e4a6b`.
+- Concurrency: genuine separate-session tests for concurrent approvals and concurrent
+  approval/deactivation passed.
+- Live end-to-end: request remained pending with no role change; self-decision and
+  beneficiary-decision blocked; second Admin approval applied the role and snapshot;
+  second decision conflicted; duplicate/already-Admin requests blocked; grant assignment
+  later revoked through ordinary role administration while retaining the approved trace.
+- Live preview: backend health/readiness 200; frontend 200; Vite `/api` proxy 200;
+  OpenAPI exposes all four grant endpoints.
+
+The project owner completed live-preview testing and formally accepted Slice 2A on
+2026-12-10. Slice 2A was checkpointed and pushed to `feature/m1-fnd-01-identity` only.
+G4, independent review, `.review`, FND-02 durable audit persistence and other modules were
+not started. No PRD, accepted ADR, roadmap or clarification status was modified.
+
+The checkpoint also tracks `frontend/src/lib/api.ts` and `frontend/src/lib/types.ts`,
+which the previous `.gitignore` rule unintentionally excluded, and narrows that rule to
+the repository root.
 
 2026-12-05 — Slice 1 of M1/FND-01 was implemented, tested and made available in the live
 preview. Delivered: FastAPI backend with PostgreSQL 17, SQLAlchemy 2.x and Alembic; database
@@ -226,12 +265,12 @@ every change (`git diff --quiet -- Project_PRD.1.0.md Project_PRD.1.1.md`).
 
 ## Next Action
 
-None for Slice 1: it is accepted, checkpointed and pushed to `feature/m1-fnd-01-identity`.
+Slice 1 and Slice 2A are accepted, checkpointed and pushed to
+`feature/m1-fnd-01-identity`.
 
-Do not begin Slice 2 until the project owner explicitly authorises it. When authorised,
-scope the system-admin grant flow, G4 exception/review, field-visibility UI, role-version
-history UI and FND-02 audit integration as separate work, and keep FND-02-dependent audited
-operations blocked until their decisions are approved.
+Do not begin G4, independent review, FND-02 durable audit persistence or another module
+without separate authorisation. Keep FND-02-dependent audited operations blocked until
+their decisions are approved. Do not merge into main without explicit approval.
 
 ## Important Constraints
 
@@ -267,6 +306,7 @@ operations blocked until their decisions are approved.
 | `.ai/planning/MASTER_MILESTONE_PLAN.md` | Master milestone roadmap — APPROVED BASELINE (owner approved 2026-12-03) |
 | `.ai/engineering/FND-01-DESIGN-PROPOSAL.md` | FND-01 Identity, Roles and Permissions — revised design proposal v0.3, awaiting owner approval |
 | `.ai/engineering/FND-01-SLICE1-IMPLEMENTATION-NOTE.md` | Slice 1 delivered scope, recovery safeguards, run commands and verification |
+| `.ai/engineering/FND-01-SLICE2A-IMPLEMENTATION-NOTE.md` | Slice 2A system-administrator grant workflow scope, migration, APIs, concurrency and verification |
 | `.ai/planning/FND-01-OWNER-REVIEW.md` | Concise FND-01 owner-review pack: status, decisions, criteria summary and readiness |
 | `.ai/context/modules/MODULE_CATALOGUE.md` | Approved 18-module catalogue |
 | `.ai/requirements/CLARIFICATION_REGISTER.md` | Single source of truth for clarification status |

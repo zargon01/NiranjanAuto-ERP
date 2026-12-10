@@ -14,6 +14,7 @@ import {
   EmptyState,
   Field,
   Input,
+  LinkButton,
   Spinner,
   formatDate,
 } from "../components/ui";
@@ -424,6 +425,10 @@ export default function UserDetail() {
   const canAssignRoles = hasPermission("identity.user.assign_roles");
   const canDeactivate = hasPermission("identity.user.deactivate");
   const canUnlock = hasPermission("identity.user.unlock");
+  const canRequestAdminGrant =
+    hasPermission("identity.system_admin_grant.request") &&
+    user.status === "ACTIVE" &&
+    !user.roles.some((role) => role.code === "ADMIN");
 
   return (
     <div>
@@ -542,6 +547,19 @@ export default function UserDetail() {
             canEdit={canAssignRoles}
             onSaved={refreshUser}
           />
+        )}
+        {canRequestAdminGrant && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 p-5">
+            <p className="text-sm text-slate-600">
+              Admin access requires a request that a different active Admin approves.
+            </p>
+            <LinkButton
+              to={`/admin/system-admin-grants?target=${user.id}`}
+              variant="secondary"
+            >
+              Request Admin access
+            </LinkButton>
+          </div>
         )}
       </Card>
 

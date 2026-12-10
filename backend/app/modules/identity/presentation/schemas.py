@@ -101,6 +101,53 @@ class SessionOut(BaseModel):
     user_agent: str | None
 
 
+# ---------- System administrator grants ----------
+
+
+class SystemAdminGrantCreateRequest(BaseModel):
+    target_user_id: uuid.UUID
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class SystemAdminGrantDecisionRequest(BaseModel):
+    decision_reason: str | None = Field(default=None, max_length=2000)
+
+
+class GrantUserOut(BaseModel):
+    id: uuid.UUID
+    username: str
+    display_name: str
+    status: str
+
+
+class GrantPermissionOut(BaseModel):
+    permission_id: uuid.UUID
+    key: str
+
+
+class SystemAdminGrantOut(BaseModel):
+    id: uuid.UUID
+    request_type: str
+    status: str
+    target_user: GrantUserOut
+    requested_by: GrantUserOut
+    reason: str
+    requested_at: datetime
+    decided_by: GrantUserOut | None
+    decided_at: datetime | None
+    decision_reason: str | None
+    requested_role: str
+    applied_role_version: int | None
+    applied_permissions: list[GrantPermissionOut]
+
+
+class SystemAdminGrantListResponse(BaseModel):
+    items: list[SystemAdminGrantOut]
+    total: int
+    page: int
+    page_size: int
+
+
 # ---------- Roles ----------
 
 

@@ -6,6 +6,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     SmallInteger,
@@ -134,6 +135,8 @@ class Role(Base):
         CheckConstraint("kind in ('BUILT_IN', 'CUSTOM')", name="ck_roles_kind"),
         CheckConstraint("status in ('ACTIVE', 'DEACTIVATED')", name="ck_roles_status"),
         CheckConstraint("current_version_number > 0", name="ck_roles_version_positive"),
+        # Required as the target of the grant-request role composite foreign key.
+        UniqueConstraint("id", "code", name="uq_roles_id_code"),
     )
 
 
@@ -163,6 +166,8 @@ class RoleVersion(Base):
 
     __table_args__ = (
         UniqueConstraint("role_id", "version_number", name="uq_role_versions_number"),
+        # Required as the target of the grant-request applied-version composite FK.
+        UniqueConstraint("role_id", "id", name="uq_role_versions_role_id_id"),
         CheckConstraint("version_number > 0", name="ck_role_versions_positive"),
     )
 
@@ -253,6 +258,15 @@ class UserRole(Base):
     role: Mapped[Role] = relationship(back_populates="user_roles")
 
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["grant_request_id", "user_id"],
+            [
+                "system_admin_grant_requests.id",
+                "system_admin_grant_requests.target_user_id",
+            ],
+            name="fk_user_roles_grant_request_target",
+            ondelete="RESTRICT",
+        ),
         Index(
             "uq_user_roles_active",
             "user_id",
@@ -260,8 +274,190 @@ class UserRole(Base):
             unique=True,
             postgresql_where=text("revoked_at IS NULL"),
         ),
+        Index(
+            "uq_user_roles_grant_role",
+            "grant_request_id",
+            "role_id",
+            unique=True,
+            postgresql_where=text("grant_request_id IS NOT NULL"),
+        ),
         Index("ix_user_roles_user_id", "user_id"),
         Index("ix_user_roles_role_id", "role_id"),
+    )
+
+
+class SystemAdminGrantRequest(Base):
+    """A request to grant the built-in Admin role to an existing user.
+
+    Slice 2A implements only the ordinary two-Admin path. G4 statuses and
+    independent-review columns are deliberately absent; they belong to a later
+    slice.
+    """
+
+    __tablename__ = "system_admin_grant_requests"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_uuid)
+    request_type: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="USER_ROLE"
+    )
+    target_user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    requested_by: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="PENDING")
+    requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    decision_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    target_user: Mapped[User] = relationship(foreign_keys=[target_user_id])
+    requester: Mapped[User] = relationship(foreign_keys=[requested_by])
+    decider: Mapped[User | None] = relationship(foreign_keys=[decided_by])
+    role_links: Mapped[list["SystemAdminGrantRequestRole"]] = relationship(
+        back_populates="request"
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "id", "target_user_id", name="uq_grant_requests_id_target"
+        ),
+        CheckConstraint(
+            "request_type = 'USER_ROLE'", name="ck_grant_requests_type"
+        ),
+        CheckConstraint(
+            "status in ('PENDING', 'APPROVED', 'REJECTED')",
+            name="ck_grant_requests_status",
+        ),
+        CheckConstraint(
+            "length(btrim(reason)) > 0", name="ck_grant_requests_reason"
+        ),
+        CheckConstraint(
+            "(status = 'PENDING' AND decided_by IS NULL AND decided_at IS NULL) "
+            "OR (status IN ('APPROVED', 'REJECTED') "
+            "AND decided_by IS NOT NULL AND decided_at IS NOT NULL)",
+            name="ck_grant_requests_decision_state",
+        ),
+        CheckConstraint(
+            "decided_by IS NULL OR decided_by <> requested_by",
+            name="ck_grant_requests_decider_not_requester",
+        ),
+        CheckConstraint(
+            "decided_by IS NULL OR decided_by <> target_user_id",
+            name="ck_grant_requests_decider_not_target",
+        ),
+        Index(
+            "uq_grant_requests_pending_target",
+            "target_user_id",
+            unique=True,
+            postgresql_where=text("status = 'PENDING'"),
+        ),
+        Index("ix_grant_requests_status", "status"),
+        Index("ix_grant_requests_target", "target_user_id"),
+        Index("ix_grant_requests_requester", "requested_by"),
+        Index("ix_grant_requests_requested_at", "requested_at"),
+    )
+
+
+class SystemAdminGrantRequestRole(Base):
+    """The single role a Slice 2A grant request may apply.
+
+    ``request_id`` is the primary key, so one request cannot reference more than
+    one role. ``role_code`` is pinned to ADMIN and tied to ``roles.code`` through
+    a composite foreign key, so direct database manipulation cannot substitute a
+    different role. ``applied_role_version_id`` is recorded at approval and is
+    tied to the same role through another composite foreign key.
+    """
+
+    __tablename__ = "system_admin_grant_request_roles"
+
+    request_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        ForeignKey("system_admin_grant_requests.id", ondelete="RESTRICT"),
+        primary_key=True,
+    )
+    role_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    role_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    applied_role_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, nullable=True
+    )
+
+    request: Mapped[SystemAdminGrantRequest] = relationship(back_populates="role_links")
+    role: Mapped[Role] = relationship(foreign_keys=[role_id])
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["role_id", "role_code"],
+            ["roles.id", "roles.code"],
+            name="fk_grant_request_roles_role_code",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["role_id", "applied_role_version_id"],
+            ["role_versions.role_id", "role_versions.id"],
+            name="fk_grant_request_roles_applied_version",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint(
+            "request_id",
+            "applied_role_version_id",
+            name="uq_grant_request_roles_request_version",
+        ),
+        CheckConstraint(
+            "role_code = 'ADMIN'", name="ck_grant_request_roles_admin_only"
+        ),
+    )
+
+
+class SystemAdminGrantRequestPermission(Base):
+    """Permissions actually conferred at approval, tied to the applied version.
+
+    This is FND-01 workflow traceability, not the FND-02 audit store.
+    """
+
+    __tablename__ = "system_admin_grant_request_permissions"
+
+    request_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        ForeignKey("system_admin_grant_requests.id", ondelete="RESTRICT"),
+        primary_key=True,
+    )
+    role_version_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    permission_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        ForeignKey("permissions.id", ondelete="RESTRICT"),
+        primary_key=True,
+    )
+
+    permission: Mapped[Permission] = relationship(foreign_keys=[permission_id])
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["role_version_id", "permission_id"],
+            [
+                "role_version_permissions.role_version_id",
+                "role_version_permissions.permission_id",
+            ],
+            name="fk_grant_request_permissions_version_permission",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["request_id", "role_version_id"],
+            [
+                "system_admin_grant_request_roles.request_id",
+                "system_admin_grant_request_roles.applied_role_version_id",
+            ],
+            name="fk_grant_request_permissions_request_version",
+            ondelete="RESTRICT",
+        ),
     )
 
 
